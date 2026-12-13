@@ -409,17 +409,25 @@ function alertPlayer(text) {
   $('notice').textContent = text;
   $('notice').hidden = !text;
 }
+let retried = false;
+function reloadAudio() {
+  const position = audio.currentTime;
+  audio.load();
+  audio.playbackRate = parseFloat($('rate').value);
+  if (position > 0) audio.currentTime = position;
+}
 async function play() {
   alertPlayer('');
   if (context) context.resume();
+  if (hosted && audio.error) reloadAudio();
   try {
     await audio.play();
   } catch (error) {
-    if (error.name !== 'AbortError') alertPlayer('音频无法播放，请下载 WAV 试听。');
+    if (error.name !== 'AbortError' && !audio.error) alertPlayer('音频无法播放，请下载 WAV 试听。');
   }
 }
 function toggle() {
-  if (audio.paused) play();
+  if (audio.paused || audio.error) play();
   else audio.pause();
 }
 function seek(seconds, start=false) {
@@ -479,7 +487,17 @@ $('rate').onchange = () => {audio.playbackRate = parseFloat($('rate').value);};
 $('channel').onchange = channels;
 audio.onplay = audio.onpause = audio.onended = transport;
 audio.onseeked = update;
-audio.onerror = () => alertPlayer('音频无法加载，请使用支持 WAV 的浏览器。');
+audio.onerror = () => {
+  if (!hosted) return alertPlayer('音频无法加载，请使用支持 WAV 的浏览器。');
+  if (retried) return alertPlayer('音频加载中断，请点击播放重试或下载 WAV 试听。');
+  // Limit automatic retries to one per selection, even on a persistent outage.
+  retried = true;
+  const resume = !audio.paused;
+  alertPlayer('音频加载中断，正在重试…');
+  reloadAudio();
+  if (resume) play();
+};
+audio.oncanplay = () => {if (retried) alertPlayer('');};
 document.addEventListener('keydown', e => {
   if ($('dialog').open || e.target.closest('button,select,input,summary')) return;
   if (e.code === 'Space') {e.preventDefault();toggle();}
@@ -727,6 +745,7 @@ function openCase(index) {
   $('seek').max = duration();
   alertPlayer('');
   if (hosted) {
+    retried = false;
     audio.src = current.audio_url;
   } else {
     if (objectURL) URL.revokeObjectURL(objectURL);
