@@ -1,0 +1,54 @@
+name: Publish Duplex Lab with the existing Jekyll site
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'duplex-lab/**'
+      - '.github/workflows/duplex-lab.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./
+          destination: ./_site
+      - name: Verify the original site and the standalone demo
+        run: |
+          test -s _site/index.html
+          test -s _site/404.html
+          test -s _site/assets/css/main.css
+          test -s _site/duplex-lab/index.html
+          diff -qr duplex-lab _site/duplex-lab
+      - uses: actions/upload-pages-artifact@v3
+
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Deploy site to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
